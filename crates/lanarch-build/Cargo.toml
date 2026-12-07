@@ -1,0 +1,14 @@
+[package]
+name = "lanarch-build"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "ISO build orchestrator for Lanarch Linux"
+
+[[bin]]
+name = "lanarch-build"
+path = "src/main.rs"
+
+[dependencies]
+lanarch-core = { path = "../lanarch-core" }

@@ -1,0 +1,14 @@
+[package]
+name = "lanarch-ctl"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Main system administration CLI for Lanarch Linux"
+
+[[bin]]
+name = "lanarchctl"
+path = "src/main.rs"
+
+[dependencies]
+lanarch-core = { path = "../lanarch-core" }

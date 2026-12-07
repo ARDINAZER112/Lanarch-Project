@@ -1,0 +1,14 @@
+[package]
+name = "lanarch-init"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Lightweight Rust runtime health & telemetry daemon for Lanarch Linux"
+
+[[bin]]
+name = "lanarchd"
+path = "src/main.rs"
+
+[dependencies]
+lanarch-core = { path = "../lanarch-core" }

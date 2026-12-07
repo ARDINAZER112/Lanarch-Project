@@ -1,0 +1,7 @@
+
+Welcome to Lanarch Linux!
+  * Live GUI login               — user: lanarch / password: lanarch (tty2: root shell)
+  * Run `lunar-toolbox`          — Garuda-inspired maintenance TUI (or GUI app on desktop)
+  * Run `lanarchctl info`        — inspect system, edition, kernel & Rust OS status
+  * Run `lanarchctl doctor`      — check edition DE/server, kernel, services & live health
+  * Run `lanarch-install --help` — guided installer (--edition ... --kernel ... --gpu ...)

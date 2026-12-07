@@ -1,0 +1,13 @@
+tmux
+rsync
+lsof
+bind
+iproute2
+nftables
+ufw
+docker
+docker-compose
+jq
+ncdu
+ethtool
+lm_sensors

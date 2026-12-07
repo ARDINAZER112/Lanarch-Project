@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lunar Toolbox
+GenericName=System Maintenance Toolbox
+Comment=Garuda-inspired system maintenance & diagnostics utility for Lanarch Linux
+Exec=/usr/local/bin/lunar-toolbox-gui
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Settings;
+Keywords=maintenance;update;pacman;lanarch;garuda;toolbox;
+StartupNotify=true

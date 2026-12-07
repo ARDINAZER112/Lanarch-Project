@@ -1,0 +1,7 @@
+/target
+/out
+/work
+**/*.iso
+**/*.img
+archiso/airootfs/usr/local/bin/*
+!archiso/airootfs/usr/local/bin/.gitkeep

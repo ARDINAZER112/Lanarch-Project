@@ -1,0 +1,12 @@
+[Unit]
+Description=Lanarch Live Session User & Desktop Setup
+Before=display-manager.service systemd-user-sessions.service
+ConditionPathExists=/run/archiso
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/lanarch-live-setup
+
+[Install]
+WantedBy=multi-user.target

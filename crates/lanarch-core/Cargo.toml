@@ -1,0 +1,9 @@
+[package]
+name = "lanarch-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Shared system inspection, command execution, and terminal UI primitives for Lanarch OS"
+
+[dependencies]

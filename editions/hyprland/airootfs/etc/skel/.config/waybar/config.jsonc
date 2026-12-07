@@ -1,0 +1,26 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "modules-left": ["custom/lanarch", "hyprland/workspaces"],
+  "modules-center": ["clock"],
+  "modules-right": ["network", "memory", "cpu", "tray"],
+  "custom/lanarch": {
+    "format": "Lanarch",
+    "tooltip": false
+  },
+  "clock": {
+    "format": "{:%a %d %b  %H:%M}"
+  },
+  "cpu": {
+    "format": "CPU {usage}%"
+  },
+  "memory": {
+    "format": "RAM {percentage}%"
+  },
+  "network": {
+    "format-wifi": "WiFi {essid}",
+    "format-ethernet": "Eth {ifname}",
+    "format-disconnected": "Offline"
+  }
+}

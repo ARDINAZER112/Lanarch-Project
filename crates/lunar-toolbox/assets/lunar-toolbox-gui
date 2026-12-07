@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Lunar Toolbox GUI — Garuda-inspired GTK3 maintenance assistant for Lanarch Linux."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
+
+CSS = b"""
+window, .background {
+    background-color: #0e131f;
+    color: #e2e8f0;
+}
+headerbar {
+    background: #141b2d;
+    border-bottom: 1px solid #23304c;
+    color: #f8fafc;
+}
+.sidebar {
+    background-color: #121827;
+    border-right: 1px solid #23304c;
+    padding: 12px;
+}
+.sidebar-title {
+    color: #22d3ee;
+    font-weight: bold;
+    font-size: 16px;
+}
+.sidebar-sub {
+    color: #94a3b8;
+    font-size: 11px;
+}
+.cat-btn {
+    background: transparent;
+    color: #cbd5e1;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-weight: 600;
+}
+.cat-btn:hover {
+    background: #1c263f;
+    color: #ffffff;
+}
+.cat-btn.active {
+    background: linear-gradient(90deg, #0891b2, #6d28d9);
+    color: #ffffff;
+}
+.action-card {
+    background-color: #161f33;
+    border: 1px solid #263554;
+    border-radius: 10px;
+    padding: 12px;
+}
+.action-title {
+    color: #f8fafc;
+    font-weight: bold;
+    font-size: 14px;
+}
+.action-desc {
+    color: #94a3b8;
+    font-size: 12px;
+}
+.action-cmd {
+    font-family: monospace;
+    font-size: 11px;
+    color: #38bdf8;
+    background-color: #0b101b;
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+.badge-root {
+    background-color: #422006;
+    color: #fbbf24;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 10px;
+    font-weight: bold;
+}
+.badge-user {
+    background-color: #052e16;
+    color: #4ade80;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 10px;
+    font-weight: bold;
+}
+.run-btn {
+    background: #0891b2;
+    color: #ffffff;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-weight: bold;
+}
+.run-btn:hover {
+    background: #06b6d4;
+}
+.console-box text {
+    background-color: #090d16;
+    color: #cbd5e1;
+    font-family: monospace;
+    font-size: 12px;
+}
+"""
+
+
+def find_backend_bin() -> str:
+    local = "/usr/local/bin/lunar-toolbox"
+    if os.path.isfile(local) and os.access(local, os.X_OK):
+        return local
+    found = shutil.which("lunar-toolbox")
+    if found:
+        return found
+    here = os.path.dirname(os.path.abspath(__file__))
+    dev_candidate = os.path.abspath(os.path.join(here, "../../../target/debug/lunar-toolbox"))
+    if os.path.isfile(dev_candidate) and os.access(dev_candidate, os.X_OK):
+        return dev_candidate
+    return "lunar-toolbox"
+
+
+class LunarToolboxWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, initial_dry_run: bool = False):
+        super().__init__(application=app, title="Lunar Toolbox")
+        self.set_default_size(980, 680)
+        self.backend = find_backend_bin()
+        self.dry_run = initial_dry_run
+        self.running = False
+        self.actions = self._load_actions()
+        self.info = self._load_info()
+        self.active_category = "maintenance"
+        self.cat_buttons = {}
+
+        self._apply_css()
+        self._build_ui()
+        self._select_category("maintenance")
+
+    def _apply_css(self):
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+    def _load_actions(self):
+        try:
+            out = subprocess.check_output([self.backend, "list", "--json"], text=True)
+            return json.loads(out)
+        except Exception as exc:
+            return [
+                {
+                    "id": "error",
+                    "category": "maintenance",
+                    "category_label": "Maintenance",
+                    "title": "Backend Unavailable",
+                    "description": f"Could not load actions from `{self.backend}`: {exc}",
+                    "needs_root": False,
+                    "confirm": False,
+                    "command": self.backend,
+                }
+            ]
+
+    def _load_info(self):
+        try:
+            out = subprocess.check_output([self.backend, "info-json"], text=True)
+            return json.loads(out)
+        except Exception:
+            return {
+                "os_name": "Lanarch Linux",
+                "edition": "Desktop",
+                "kernel_flavor": "Linux",
+                "hostname": "lanarch",
+                "is_root": os.geteuid() == 0,
+            }
+
+    def _build_ui(self):
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.set_title("Lunar Toolbox")
+        header.set_subtitle(
+            f"{self.info.get('edition', 'Lanarch')}  •  {self.info.get('kernel_flavor', 'Linux')}  •  {self.info.get('gpu_profile', 'Auto')}  •  {self.info.get('hostname', 'lanarch')}"
+        )
+
+        dry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        dry_lbl = Gtk.Label(label="Dry-Run")
+        self.dry_switch = Gtk.Switch()
+        self.dry_switch.set_active(self.dry_run)
+        self.dry_switch.connect("notify::active", self._on_dry_toggle)
+        dry_box.pack_start(dry_lbl, False, False, 0)
+        dry_box.pack_start(self.dry_switch, False, False, 0)
+        header.pack_end(dry_box)
+        self.set_titlebar(header)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(root)
+
+        # Sidebar
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        sidebar.set_size_request(220, -1)
+        sidebar.get_style_context().add_class("sidebar")
+
+        title = Gtk.Label(label="Lunar Toolbox", xalign=0)
+        title.get_style_context().add_class("sidebar-title")
+        sub = Gtk.Label(label="Inspired by Garuda Toolbox", xalign=0)
+        sub.get_style_context().add_class("sidebar-sub")
+        sidebar.pack_start(title, False, False, 0)
+        sidebar.pack_start(sub, False, False, 6)
+
+        categories = []
+        seen = set()
+        for act in self.actions:
+            cid = act["category"]
+            if cid not in seen:
+                seen.add(cid)
+                categories.append((cid, act["category_label"]))
+
+        for cid, clabel in categories:
+            btn = Gtk.Button(label=clabel)
+            btn.set_alignment(0.0, 0.5)
+            btn.get_style_context().add_class("cat-btn")
+            btn.connect("clicked", lambda _b, c=cid: self._select_category(c))
+            sidebar.pack_start(btn, False, False, 0)
+            self.cat_buttons[cid] = btn
+
+        sidebar.pack_start(Gtk.Box(), True, True, 0)
+
+        tui_hint = Gtk.Label(
+            label=f"Edition: {self.info.get('edition', '-')}\nKernel: {self.info.get('kernel_flavor', '-')}\nGPU: {self.info.get('gpu_profile', '-')}\nCLI TUI: lunar-toolbox",
+            xalign=0,
+        )
+        tui_hint.get_style_context().add_class("sidebar-sub")
+        sidebar.pack_end(tui_hint, False, False, 4)
+
+        root.pack_start(sidebar, False, False, 0)
+
+        # Right paned content (cards + console)
+        paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+        paned.set_position(410)
+        root.pack_start(paned, True, True, 0)
+
+        scroll_cards = Gtk.ScrolledWindow()
+        scroll_cards.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.cards_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.cards_box.set_margin_top(14)
+        self.cards_box.set_margin_bottom(14)
+        self.cards_box.set_margin_start(16)
+        self.cards_box.set_margin_end(16)
+        scroll_cards.add(self.cards_box)
+        paned.pack1(scroll_cards, True, False)
+
+        # Console output pane
+        console_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        console_wrap.set_margin_top(8)
+        console_wrap.set_margin_bottom(10)
+        console_wrap.set_margin_start(16)
+        console_wrap.set_margin_end(16)
+
+        console_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.status_label = Gtk.Label(label="Ready.", xalign=0)
+        clear_btn = Gtk.Button(label="Clear Console")
+        clear_btn.connect("clicked", lambda _b: self.console_buf.set_text(""))
+        console_bar.pack_start(self.status_label, True, True, 0)
+        console_bar.pack_end(clear_btn, False, False, 0)
+        console_wrap.pack_start(console_bar, False, False, 0)
+
+        console_scroll = Gtk.ScrolledWindow()
+        self.console_view = Gtk.TextView()
+        self.console_view.set_editable(False)
+        self.console_view.set_cursor_visible(False)
+        self.console_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.console_view.get_style_context().add_class("console-box")
+        self.console_buf = self.console_view.get_buffer()
+        console_scroll.add(self.console_view)
+        console_wrap.pack_start(console_scroll, True, True, 0)
+
+        paned.pack2(console_wrap, True, False)
+
+    def _on_dry_toggle(self, switch, _param):
+        self.dry_run = switch.get_active()
+        mode = "DRY-RUN" if self.dry_run else "LIVE"
+        self.status_label.set_text(f"Mode switched to {mode}.")
+
+    def _select_category(self, category_id: str):
+        self.active_category = category_id
+        for cid, btn in self.cat_buttons.items():
+            ctx = btn.get_style_context()
+            if cid == category_id:
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("active")
+
+        for child in self.cards_box.get_children():
+            self.cards_box.remove(child)
+
+        for action in self.actions:
+            if action["category"] == category_id:
+                self.cards_box.pack_start(self._make_action_card(action), False, False, 0)
+
+        self.cards_box.show_all()
+
+    def _make_action_card(self, action: dict) -> Gtk.Widget:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.get_style_context().add_class("action-card")
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title = Gtk.Label(label=action["title"], xalign=0)
+        title.get_style_context().add_class("action-title")
+        badge = Gtk.Label(label="ROOT" if action["needs_root"] else "USER")
+        badge.get_style_context().add_class(
+            "badge-root" if action["needs_root"] else "badge-user"
+        )
+        run_btn = Gtk.Button(label="Run")
+        run_btn.get_style_context().add_class("run-btn")
+        run_btn.connect("clicked", lambda _b, a=action: self._trigger_action(a))
+
+        top.pack_start(title, True, True, 0)
+        top.pack_start(badge, False, False, 0)
+        top.pack_start(run_btn, False, False, 0)
+
+        desc = Gtk.Label(label=action["description"], xalign=0)
+        desc.set_line_wrap(True)
+        desc.get_style_context().add_class("action-desc")
+
+        cmd = Gtk.Label(label=f"$ {action['command']}", xalign=0)
+        cmd.set_selectable(True)
+        cmd.get_style_context().add_class("action-cmd")
+
+        card.pack_start(top, False, False, 0)
+        card.pack_start(desc, False, False, 0)
+        card.pack_start(cmd, False, False, 0)
+        return card
+
+    def _append_console(self, text: str):
+        clean = ANSI_RE.sub("", text)
+        end_iter = self.console_buf.get_end_iter()
+        self.console_buf.insert(end_iter, clean)
+        mark = self.console_buf.create_mark(None, self.console_buf.get_end_iter(), False)
+        self.console_view.scroll_to_mark(mark, 0.0, True, 0.0, 1.0)
+        return False
+
+    def _trigger_action(self, action: dict):
+        if self.running:
+            self.status_label.set_text("Another action is currently running...")
+            return
+
+        if action.get("confirm") and not self.dry_run:
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text=f"Run '{action['title']}'?",
+            )
+            dlg.format_secondary_text(f"Command: {action['command']}")
+            resp = dlg.run()
+            dlg.destroy()
+            if resp != Gtk.ResponseType.YES:
+                return
+
+        cmd = [self.backend, "run", action["id"], "--yes"]
+        if self.dry_run:
+            cmd.append("--dry-run")
+        elif action["needs_root"] and os.geteuid() != 0:
+            pkexec = shutil.which("pkexec")
+            if pkexec:
+                cmd = [pkexec] + cmd
+            else:
+                self._append_console(
+                    "\n[WARN] `pkexec` not found; attempting execution without graphical elevation.\n"
+                )
+
+        self.running = True
+        self.status_label.set_text(f"Running: {action['title']}...")
+        self._append_console(f"\n==> {action['title']} ({' '.join(cmd)})\n")
+
+        def worker():
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    text=True,
+                )
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    GLib.idle_add(self._append_console, line)
+                code = proc.wait()
+                GLib.idle_add(self._finish_action, action["title"], code)
+            except Exception as exc:
+                GLib.idle_add(self._append_console, f"[ERROR] {exc}\n")
+                GLib.idle_add(self._finish_action, action["title"], 1)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_action(self, title: str, code: int):
+        self.running = False
+        if code == 0:
+            self.status_label.set_text(f"Completed: {title}")
+            self._append_console(f"[OK] {title} finished (exit 0).\n")
+        else:
+            self.status_label.set_text(f"Failed: {title} (exit {code})")
+            self._append_console(f"[FAILED] {title} exited with code {code}.\n")
+        return False
+
+
+class LunarToolboxApp(Gtk.Application):
+    def __init__(self, dry_run: bool = False):
+        super().__init__(application_id="org.lanarch.LunarToolbox")
+        self.dry_run = dry_run
+
+    def do_activate(self):
+        win = LunarToolboxWindow(self, initial_dry_run=self.dry_run)
+        win.show_all()
+
+
+if __name__ == "__main__":
+    dry = "--dry-run" in sys.argv[1:]
+    app = LunarToolboxApp(dry_run=dry)
+    sys.exit(app.run([sys.argv[0]]))

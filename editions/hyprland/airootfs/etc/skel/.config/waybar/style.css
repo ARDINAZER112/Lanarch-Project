@@ -1,0 +1,30 @@
+* {
+  font-family: "Noto Sans", monospace;
+  font-size: 13px;
+}
+
+window#waybar {
+  background-color: rgba(20, 25, 35, 0.9);
+  color: #eceff4;
+  border-bottom: 2px solid #1793d1;
+}
+
+#custom-lanarch {
+  color: #5ec2f0;
+  font-weight: bold;
+  padding: 0 12px;
+}
+
+#workspaces button {
+  color: #d8dee9;
+  padding: 0 8px;
+}
+
+#workspaces button.active {
+  color: #1793d1;
+  font-weight: bold;
+}
+
+#clock, #network, #memory, #cpu, #tray {
+  padding: 0 10px;
+}

@@ -1,0 +1,11 @@
+gnome
+gdm
+gnome-console
+gnome-tweaks
+nautilus
+xdg-desktop-portal-gnome
+gvfs
+python
+python-gobject
+gtk3
+polkit

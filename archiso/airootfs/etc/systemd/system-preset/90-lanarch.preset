@@ -1,0 +1,5 @@
+enable lanarchd.service
+enable lanarch-live-setup.service
+enable NetworkManager.service
+enable systemd-resolved.service
+enable sshd.service

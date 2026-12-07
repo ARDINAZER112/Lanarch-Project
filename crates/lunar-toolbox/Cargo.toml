@@ -1,0 +1,14 @@
+[package]
+name = "lunar-toolbox"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Garuda-inspired system maintenance toolbox (TUI & CLI backend) for Lanarch Linux"
+
+[[bin]]
+name = "lunar-toolbox"
+path = "src/main.rs"
+
+[dependencies]
+lanarch-core = { path = "../lanarch-core" }
