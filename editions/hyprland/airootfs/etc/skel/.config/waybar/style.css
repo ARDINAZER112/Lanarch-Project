@@ -4,27 +4,36 @@
 }
 
 window#waybar {
-  background-color: rgba(20, 25, 35, 0.9);
-  color: #eceff4;
-  border-bottom: 2px solid #1793d1;
+  background-color: rgba(11, 14, 23, 0.92);
+  color: #eef2ff;
+  border-bottom: 2px solid #7c6bf2;
 }
 
 #custom-lanarch {
-  color: #5ec2f0;
+  color: #6ee7f9;
   font-weight: bold;
-  padding: 0 12px;
+  padding: 0 14px;
 }
 
 #workspaces button {
-  color: #d8dee9;
+  color: #94a3c4;
   padding: 0 8px;
 }
 
 #workspaces button.active {
-  color: #1793d1;
+  color: #6ee7f9;
+  background-color: rgba(124, 107, 242, 0.22);
+  border-bottom: 2px solid #6ee7f9;
   font-weight: bold;
 }
 
-#clock, #network, #memory, #cpu, #tray {
+#clock {
+  color: #eef2ff;
+  font-weight: bold;
+  padding: 0 12px;
+}
+
+#network, #memory, #cpu, #tray {
+  color: #cbd5e1;
   padding: 0 10px;
 }

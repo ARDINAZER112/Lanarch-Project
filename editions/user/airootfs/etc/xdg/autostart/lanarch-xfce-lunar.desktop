@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Lanarch Lunar XFCE Theme
+Exec=/usr/local/bin/lanarch-xfce-lunar-apply
+OnlyShowIn=XFCE;
+NoDisplay=true

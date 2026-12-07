@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-EDITION="${1:-all}"
-KERNEL="${2:-all}"
-GPU="${3:-all}"
+ISO_TARGET="${1:-all}"
+LIVE_KERNEL="${2:-linux}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${WORK_DIR:-$ROOT_DIR/work}"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/out}"
@@ -25,13 +24,12 @@ cd "$ROOT_DIR"
 echo "==> Running Rust unit tests"
 cargo test --workspace
 
-echo "==> Building Lanarch ISO(s) for edition: $EDITION, kernel: $KERNEL, gpu: $GPU"
+echo "==> Building Lanarch ISO(s) for target: $ISO_TARGET (live kernel: $LIVE_KERNEL)"
 rm -rf "$WORK_DIR"
 mkdir -p "$OUT_DIR"
 cargo run --release -p lanarch-build -- \
-    --edition "$EDITION" \
-    --kernel "$KERNEL" \
-    --gpu "$GPU" \
+    --iso "$ISO_TARGET" \
+    --kernel "$LIVE_KERNEL" \
     --root "$ROOT_DIR" \
     --work "$WORK_DIR" \
     --out "$OUT_DIR"

@@ -1,0 +1,813 @@
+#!/usr/bin/env python3
+"""LunarInstall GUI — Calamares/Garuda-style GTK3 wizard with Lunar Theme."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
+PROGRESS_RE = re.compile(r"\[PROGRESS\s+(\d+)%\]\s*(.*)")
+
+CSS = b"""
+window, .background {
+    background-color: #0b0e17;
+    color: #eef2ff;
+}
+headerbar {
+    background: #101524;
+    border-bottom: 1px solid #242f4d;
+    color: #eef2ff;
+}
+.sidebar {
+    background-color: #101524;
+    border-right: 1px solid #242f4d;
+    padding: 16px;
+}
+.sidebar-title {
+    color: #6ee7f9;
+    font-weight: bold;
+    font-size: 17px;
+}
+.sidebar-sub {
+    color: #94a3c4;
+    font-size: 11px;
+}
+.step-btn {
+    background: transparent;
+    color: #cbd5e1;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-weight: 600;
+}
+.step-btn:hover {
+    background: #1a233d;
+    color: #ffffff;
+}
+.step-btn.active {
+    background: linear-gradient(90deg, #7c6bf2, #38bdf8);
+    color: #ffffff;
+}
+.lunar-card {
+    background-color: #151c30;
+    border: 1px solid #263253;
+    border-radius: 10px;
+    padding: 14px;
+}
+.card-title {
+    color: #6ee7f9;
+    font-weight: bold;
+    font-size: 14px;
+}
+.muted {
+    color: #94a3c4;
+    font-size: 12px;
+}
+.ok-pill {
+    background-color: #063022;
+    color: #34d399;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: bold;
+}
+.warn-pill {
+    background-color: #3b2d0c;
+    color: #f5c451;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: bold;
+}
+.primary-btn {
+    background: linear-gradient(90deg, #7c6bf2, #38bdf8);
+    color: #ffffff;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-weight: bold;
+}
+.secondary-btn {
+    background: #1e2942;
+    color: #eef2ff;
+    border: 1px solid #334166;
+    border-radius: 8px;
+    padding: 7px 14px;
+}
+progressbar trough {
+    background-color: #151c30;
+    border-radius: 8px;
+    min-height: 14px;
+}
+progressbar progress {
+    background: linear-gradient(90deg, #7c6bf2, #6ee7f9);
+    border-radius: 8px;
+}
+.console-box text {
+    background-color: #070910;
+    color: #dbeafe;
+    font-family: monospace;
+    font-size: 12px;
+}
+"""
+
+EDITIONS = [
+    ("hyprland", "Hyprland — Wayland Tiling Desktop (Lunar Theme)"),
+    ("gnome", "GNOME — Modern Wayland Desktop (Lunar Theme)"),
+    ("xfce", "XFCE — Lightweight Classic Desktop (Lunar Theme)"),
+    ("server", "Server (Headless) — CLI & SSH Only"),
+    ("server-xfce", "Server XFCE — Minimalist Server GUI (Lunar Theme)"),
+]
+
+KERNELS = [
+    ("linux", "Linux (Default Arch Kernel)"),
+    ("zen", "Zen (linux-zen Responsiveness Kernel)"),
+]
+
+GPUS = [
+    ("amd-intel", "AMD / Intel (Open Mesa + Vulkan)"),
+    ("nvidia", "NVIDIA (Single & Dual-GPU Hybrid / Optimus)"),
+]
+
+FILESYSTEMS = [
+    ("btrfs", "Btrfs — Subvolumes (@, @home, @cache, @log, @tmp) + zstd + Snapper"),
+    ("ext4", "ext4 — Classic Single Root Partition"),
+]
+
+SWAPS = [
+    ("zram", "ZRAM — Compressed RAM Swap (Garuda Default)"),
+    ("swapfile", "Swapfile — 4 GiB /swapfile"),
+    ("none", "None — No Swap"),
+]
+
+SHELLS = [
+    ("fish", "fish — Friendly Interactive Shell (Garuda Style)"),
+    ("zsh", "zsh — Z Shell"),
+    ("bash", "bash — Standard Bourne Again Shell"),
+]
+
+
+def find_backend_bin() -> str:
+    local = "/usr/local/bin/lunar-install"
+    if os.path.isfile(local) and os.access(local, os.X_OK):
+        return local
+    found = shutil.which("lunar-install")
+    if found:
+        return found
+    here = os.path.dirname(os.path.abspath(__file__))
+    dev_candidate = os.path.abspath(os.path.join(here, "../../../target/debug/lunar-install"))
+    if os.path.isfile(dev_candidate) and os.access(dev_candidate, os.X_OK):
+        return dev_candidate
+    return "lunar-install"
+
+
+class LunarInstallWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, initial_dry_run: bool = False):
+        super().__init__(application=app, title="☾ LunarInstall")
+        self.set_default_size(1020, 710)
+        self.backend = find_backend_bin()
+        self.dry_run = initial_dry_run
+        self.installing = False
+        self.info = self._run_json(["--info-json"], {})
+        self.preflight = self._run_json(["--preflight-json"], {})
+        self.disks = []
+        self.step_buttons = {}
+
+        self._apply_css()
+        self._build_ui()
+        self._refresh_disks()
+        self._show_step("welcome")
+
+    def _apply_css(self):
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+    def _run_json(self, args, fallback):
+        try:
+            out = subprocess.check_output([self.backend] + args, text=True)
+            return json.loads(out)
+        except Exception:
+            return fallback
+
+    def _build_ui(self):
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.set_title("☾ LunarInstall")
+        header.set_subtitle(
+            f"Garuda-Style Installer (Lunar Theme)  •  {self.info.get('iso_name', 'Live ISO')}"
+        )
+
+        dry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        dry_box.pack_start(Gtk.Label(label="Dry-Run"), False, False, 0)
+        self.dry_switch = Gtk.Switch()
+        self.dry_switch.set_active(self.dry_run)
+        self.dry_switch.connect("notify::active", self._on_dry_toggle)
+        dry_box.pack_start(self.dry_switch, False, False, 0)
+        header.pack_end(dry_box)
+        self.set_titlebar(header)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(root)
+
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sidebar.set_size_request(240, -1)
+        sidebar.get_style_context().add_class("sidebar")
+
+        title = Gtk.Label(label="☾ LunarInstall", xalign=0)
+        title.get_style_context().add_class("sidebar-title")
+        sub = Gtk.Label(label="Garuda-Style System Wizard", xalign=0)
+        sub.get_style_context().add_class("sidebar-sub")
+        sidebar.pack_start(title, False, False, 0)
+        sidebar.pack_start(sub, False, False, 8)
+
+        steps = [
+            ("welcome", "1. Welcome & Mode"),
+            ("location", "2. Region & Keymap"),
+            ("profile", "3. Desktop, Kernel & GPU"),
+            ("storage", "4. Storage, Btrfs & Swap"),
+            ("account", "5. Account & Tweaks"),
+            ("summary", "6. Summary"),
+            ("install", "7. Install Progress"),
+        ]
+        for sid, label in steps:
+            btn = Gtk.Button(label=label)
+            btn.set_alignment(0.0, 0.5)
+            btn.get_style_context().add_class("step-btn")
+            btn.connect("clicked", lambda _b, s=sid: self._show_step(s))
+            sidebar.pack_start(btn, False, False, 0)
+            self.step_buttons[sid] = btn
+
+        sidebar.pack_start(Gtk.Box(), True, True, 0)
+        iso_note = Gtk.Label(
+            label=f"ISO: {self.info.get('iso_name', '-')}\nFirmware: {self.info.get('boot_mode', 'uefi').upper()}",
+            xalign=0,
+        )
+        iso_note.get_style_context().add_class("sidebar-sub")
+        sidebar.pack_end(iso_note, False, False, 4)
+        root.pack_start(sidebar, False, False, 0)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_margin_top(18)
+        self.stack.set_margin_bottom(18)
+        self.stack.set_margin_start(20)
+        self.stack.set_margin_end(20)
+        root.pack_start(self.stack, True, True, 0)
+
+        self.stack.add_named(self._build_welcome_page(), "welcome")
+        self.stack.add_named(self._build_location_page(), "location")
+        self.stack.add_named(self._build_profile_page(), "profile")
+        self.stack.add_named(self._build_storage_page(), "storage")
+        self.stack.add_named(self._build_account_page(), "account")
+        self.stack.add_named(self._build_summary_page(), "summary")
+        self.stack.add_named(self._build_install_page(), "install")
+
+    def _make_card(self, title_text: str):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card.get_style_context().add_class("lunar-card")
+        lbl = Gtk.Label(label=title_text, xalign=0)
+        lbl.get_style_context().add_class("card-title")
+        card.pack_start(lbl, False, False, 0)
+        return card
+
+    def _nav_row(self, prev_step, next_step, next_label="Next ->"):
+        nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        if prev_step:
+            prev_btn = Gtk.Button(label="<- Back")
+            prev_btn.get_style_context().add_class("secondary-btn")
+            prev_btn.connect("clicked", lambda _b: self._show_step(prev_step))
+            nav.pack_start(prev_btn, False, False, 0)
+        if next_step:
+            next_btn = Gtk.Button(label=next_label)
+            next_btn.get_style_context().add_class("primary-btn")
+            next_btn.connect("clicked", lambda _b: self._show_step(next_step))
+            nav.pack_end(next_btn, False, False, 0)
+        return nav
+
+    def _build_welcome_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+
+        req_card = self._make_card("System Requirements Check (Calamares-style Preflight)")
+        ram = self.preflight.get("ram_mib", 0)
+        ram_ok = self.preflight.get("ram_ok", True)
+        disk_count = self.preflight.get("disk_count", 0)
+        fw = self.preflight.get("firmware", "UEFI")
+        net_up = self.preflight.get("network_up", False)
+
+        checks = [
+            (f"RAM: {ram} MiB", ram_ok),
+            (f"Storage Devices: {disk_count} detected", disk_count > 0),
+            (f"Firmware: {fw}", True),
+            (f"Network: {'Connected' if net_up else 'Offline (connect before live install)'}", net_up),
+        ]
+        grid = Gtk.Grid(column_spacing=12, row_spacing=8)
+        for idx, (label_txt, ok) in enumerate(checks):
+            pill = Gtk.Label(label="OK" if ok else "CHECK")
+            pill.get_style_context().add_class("ok-pill" if ok else "warn-pill")
+            grid.attach(pill, 0, idx, 1, 1)
+            grid.attach(Gtk.Label(label=label_txt, xalign=0), 1, idx, 1, 1)
+        req_card.pack_start(grid, False, False, 0)
+        box.pack_start(req_card, False, False, 0)
+
+        mode_card = self._make_card("Installation Mode")
+        self.radio_auto = Gtk.RadioButton.new_with_label_from_widget(
+            None,
+            "Automatic — Guided Garuda-style Btrfs (@/@home/@cache/@log/@tmp) or ext4 setup",
+        )
+        self.radio_manual = Gtk.RadioButton.new_with_label_from_widget(
+            self.radio_auto,
+            "Manual — Install onto custom partitions mounted at /mnt (or open partitioning shell)",
+        )
+        self.radio_auto.connect("toggled", self._on_mode_changed)
+        mode_card.pack_start(self.radio_auto, False, False, 0)
+        mode_card.pack_start(self.radio_manual, False, False, 0)
+        box.pack_start(mode_card, False, False, 0)
+
+        box.pack_end(self._nav_row(None, "location", "Next: Region & Keymap ->"), False, False, 0)
+        return box
+
+    def _build_location_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        card = self._make_card("Region, Locale & Keyboard Layout")
+        grid = Gtk.Grid(column_spacing=14, row_spacing=10)
+
+        self.tz_combo = Gtk.ComboBoxText.new_with_entry()
+        for tz in ["UTC", "Asia/Jakarta", "Asia/Makassar", "Asia/Singapore", "Europe/London", "America/New_York"]:
+            self.tz_combo.append_text(tz)
+        self.tz_combo.set_active(0)
+
+        self.locale_combo = Gtk.ComboBoxText.new_with_entry()
+        for loc in ["en_US.UTF-8", "id_ID.UTF-8", "en_GB.UTF-8"]:
+            self.locale_combo.append_text(loc)
+        self.locale_combo.set_active(0)
+
+        self.keymap_combo = Gtk.ComboBoxText.new_with_entry()
+        for km in ["us", "uk", "de", "fr", "jp106"]:
+            self.keymap_combo.append_text(km)
+        self.keymap_combo.set_active(0)
+
+        for row_idx, (lbl_txt, w) in enumerate([
+            ("Timezone (IANA):", self.tz_combo),
+            ("System Locale:", self.locale_combo),
+            ("Console Keymap:", self.keymap_combo),
+        ]):
+            w.set_hexpand(True)
+            grid.attach(Gtk.Label(label=lbl_txt, xalign=0), 0, row_idx, 1, 1)
+            grid.attach(w, 1, row_idx, 1, 1)
+
+        card.pack_start(grid, False, False, 0)
+        box.pack_start(card, False, False, 0)
+        box.pack_end(self._nav_row("welcome", "profile", "Next: Desktop & Kernel ->"), False, False, 0)
+        return box
+
+    def _build_profile_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        card = self._make_card("Target Edition, Kernel, GPU & Default Shell")
+        grid = Gtk.Grid(column_spacing=14, row_spacing=10)
+
+        self.edition_combo = Gtk.ComboBoxText()
+        default_ed = self.info.get("default_edition", "hyprland")
+        for idx, (eid, elabel) in enumerate(EDITIONS):
+            self.edition_combo.append(eid, elabel)
+            if eid == default_ed:
+                self.edition_combo.set_active(idx)
+
+        self.kernel_combo = Gtk.ComboBoxText()
+        default_k = self.info.get("default_kernel", "linux")
+        for idx, (kid, klabel) in enumerate(KERNELS):
+            self.kernel_combo.append(kid, klabel)
+            if kid == default_k:
+                self.kernel_combo.set_active(idx)
+
+        self.gpu_combo = Gtk.ComboBoxText()
+        default_g = self.info.get("default_gpu", "amd-intel")
+        for idx, (gid, glabel) in enumerate(GPUS):
+            self.gpu_combo.append(gid, glabel)
+            if gid == default_g:
+                self.gpu_combo.set_active(idx)
+
+        self.shell_combo = Gtk.ComboBoxText()
+        default_sh = self.info.get("default_shell", "fish")
+        for idx, (sid, slabel) in enumerate(SHELLS):
+            self.shell_combo.append(sid, slabel)
+            if sid == default_sh:
+                self.shell_combo.set_active(idx)
+
+        for row_idx, (lbl_txt, w) in enumerate([
+            ("Desktop / Server:", self.edition_combo),
+            ("Kernel Flavor:", self.kernel_combo),
+            ("GPU Driver:", self.gpu_combo),
+            ("Default Shell:", self.shell_combo),
+        ]):
+            w.set_hexpand(True)
+            grid.attach(Gtk.Label(label=lbl_txt, xalign=0), 0, row_idx, 1, 1)
+            grid.attach(w, 1, row_idx, 1, 1)
+
+        card.pack_start(grid, False, False, 0)
+        box.pack_start(card, False, False, 0)
+        box.pack_end(self._nav_row("location", "storage", "Next: Storage & Btrfs ->"), False, False, 0)
+        return box
+
+    def _build_storage_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        disk_card = self._make_card("Disk, Filesystem & Swap Strategy")
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.disk_combo = Gtk.ComboBoxText()
+        self.disk_combo.set_hexpand(True)
+        refresh_btn = Gtk.Button(label="Refresh Disks")
+        refresh_btn.get_style_context().add_class("secondary-btn")
+        refresh_btn.connect("clicked", lambda _b: self._refresh_disks())
+        row.pack_start(self.disk_combo, True, True, 0)
+        row.pack_end(refresh_btn, False, False, 0)
+        disk_card.pack_start(row, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=14, row_spacing=10)
+        self.fs_combo = Gtk.ComboBoxText()
+        for idx, (fid, flabel) in enumerate(FILESYSTEMS):
+            self.fs_combo.append(fid, flabel)
+        self.fs_combo.set_active(0)
+
+        self.swap_combo = Gtk.ComboBoxText()
+        for idx, (swid, swlabel) in enumerate(SWAPS):
+            self.swap_combo.append(swid, swlabel)
+        self.swap_combo.set_active(0)
+
+        self.mount_entry = Gtk.Entry(text="/mnt")
+        self.fs_combo.set_hexpand(True)
+        self.swap_combo.set_hexpand(True)
+        self.mount_entry.set_hexpand(True)
+
+        grid.attach(Gtk.Label(label="Filesystem:", xalign=0), 0, 0, 1, 1)
+        grid.attach(self.fs_combo, 1, 0, 1, 1)
+        grid.attach(Gtk.Label(label="Swap Strategy:", xalign=0), 0, 1, 1, 1)
+        grid.attach(self.swap_combo, 1, 1, 1, 1)
+        grid.attach(Gtk.Label(label="Mount Root (Manual):", xalign=0), 0, 2, 1, 1)
+        grid.attach(self.mount_entry, 1, 2, 1, 1)
+        disk_card.pack_start(grid, False, False, 0)
+
+        manual_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.manual_hint = Gtk.Label(
+            label="Automatic mode uses the selected disk & filesystem. Switch to Manual on Step 1 to mount custom partitions.",
+            xalign=0,
+        )
+        self.manual_hint.set_line_wrap(True)
+        self.manual_hint.get_style_context().add_class("muted")
+        term_btn = Gtk.Button(label="Open Terminal (cfdisk / mount)")
+        term_btn.get_style_context().add_class("secondary-btn")
+        term_btn.connect("clicked", lambda _b: self._open_partition_terminal())
+        manual_row.pack_start(self.manual_hint, True, True, 0)
+        manual_row.pack_end(term_btn, False, False, 0)
+        disk_card.pack_start(manual_row, False, False, 0)
+        box.pack_start(disk_card, False, False, 0)
+
+        boot_card = self._make_card("Boot Firmware")
+        self.radio_uefi = Gtk.RadioButton.new_with_label_from_widget(
+            None, "UEFI (GPT: 512M EFI System Partition + Root)"
+        )
+        self.radio_bios = Gtk.RadioButton.new_with_label_from_widget(
+            self.radio_uefi, "BIOS / Legacy (MBR: 512M /boot ext4 + Root)"
+        )
+        if self.info.get("boot_mode", "uefi") == "bios":
+            self.radio_bios.set_active(True)
+        boot_card.pack_start(self.radio_uefi, False, False, 0)
+        boot_card.pack_start(self.radio_bios, False, False, 0)
+        box.pack_start(boot_card, False, False, 0)
+
+        box.pack_end(self._nav_row("profile", "account", "Next: Account & Tweaks ->"), False, False, 0)
+        return box
+
+    def _build_account_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        acc_card = self._make_card("User Account & Hostname")
+        grid = Gtk.Grid(column_spacing=14, row_spacing=10)
+        self.host_entry = Gtk.Entry(text="lanarch")
+        self.user_entry = Gtk.Entry(text="lanarch")
+        self.pass_entry = Gtk.Entry(text="lanarch")
+        self.pass_entry.set_visibility(False)
+        self.pass_confirm_entry = Gtk.Entry(text="lanarch")
+        self.pass_confirm_entry.set_visibility(False)
+
+        for row_idx, (lbl_txt, w) in enumerate([
+            ("Hostname:", self.host_entry),
+            ("Username (sudo):", self.user_entry),
+            ("Password (User & Root):", self.pass_entry),
+            ("Confirm Password:", self.pass_confirm_entry),
+        ]):
+            w.set_hexpand(True)
+            grid.attach(Gtk.Label(label=lbl_txt, xalign=0), 0, row_idx, 1, 1)
+            grid.attach(w, 1, row_idx, 1, 1)
+
+        acc_card.pack_start(grid, False, False, 0)
+        box.pack_start(acc_card, False, False, 0)
+
+        tweak_card = self._make_card("Garuda-Style System Tweaks")
+        self.chk_multilib = Gtk.CheckButton(label="Enable [multilib] repository (32-bit / Wine / Steam support)")
+        self.chk_multilib.set_active(not self.info.get("is_server_iso", False))
+        self.chk_fstrim = Gtk.CheckButton(label="Enable weekly SSD TRIM timer (fstrim.timer)")
+        self.chk_fstrim.set_active(True)
+        self.chk_firewall = Gtk.CheckButton(label="Install and enable UFW firewall (ufw.service)")
+        self.chk_firewall.set_active(True)
+        tweak_card.pack_start(self.chk_multilib, False, False, 0)
+        tweak_card.pack_start(self.chk_fstrim, False, False, 0)
+        tweak_card.pack_start(self.chk_firewall, False, False, 0)
+        box.pack_start(tweak_card, False, False, 0)
+
+        box.pack_end(self._nav_row("storage", "summary", "Next: Review Summary ->"), False, False, 0)
+        return box
+
+    def _build_summary_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+
+        summary_card = self._make_card("Review Installation Plan")
+        self.summary_label = Gtk.Label(xalign=0)
+        self.summary_label.set_line_wrap(True)
+        summary_card.pack_start(self.summary_label, False, False, 0)
+        box.pack_start(summary_card, True, True, 0)
+
+        nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        prev_btn = Gtk.Button(label="<- Back")
+        prev_btn.get_style_context().add_class("secondary-btn")
+        prev_btn.connect("clicked", lambda _b: self._show_step("account"))
+        self.install_btn = Gtk.Button(label="Install Lanarch Linux Now")
+        self.install_btn.get_style_context().add_class("primary-btn")
+        self.install_btn.connect("clicked", self._on_install_clicked)
+        nav.pack_start(prev_btn, False, False, 0)
+        nav.pack_end(self.install_btn, False, False, 0)
+        box.pack_end(nav, False, False, 0)
+        return box
+
+    def _build_install_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        prog_card = self._make_card("Installation Progress")
+        self.progress_bar = Gtk.ProgressBar()
+        self.progress_bar.set_show_text(True)
+        self.progress_bar.set_text("Waiting to start...")
+        self.status_label = Gtk.Label(label="Ready.", xalign=0)
+        self.status_label.get_style_context().add_class("warn-pill")
+        prog_card.pack_start(self.progress_bar, False, False, 0)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.pack_start(self.status_label, False, False, 0)
+        self.reboot_btn = Gtk.Button(label="Reboot System")
+        self.reboot_btn.get_style_context().add_class("secondary-btn")
+        self.reboot_btn.set_sensitive(False)
+        self.reboot_btn.connect("clicked", lambda _b: subprocess.Popen(["systemctl", "reboot"]))
+        row.pack_end(self.reboot_btn, False, False, 0)
+        prog_card.pack_start(row, False, False, 0)
+        box.pack_start(prog_card, False, False, 0)
+
+        console_scroll = Gtk.ScrolledWindow()
+        self.console_view = Gtk.TextView()
+        self.console_view.set_editable(False)
+        self.console_view.set_cursor_visible(False)
+        self.console_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.console_view.get_style_context().add_class("console-box")
+        self.console_buf = self.console_view.get_buffer()
+        console_scroll.add(self.console_view)
+        box.pack_start(console_scroll, True, True, 0)
+        return box
+
+    def _on_dry_toggle(self, switch, _param):
+        self.dry_run = switch.get_active()
+        self._update_summary()
+
+    def _on_mode_changed(self, _btn):
+        is_manual = self.radio_manual.get_active()
+        self.disk_combo.set_sensitive(not is_manual or self.radio_bios.get_active())
+        self.fs_combo.set_sensitive(not is_manual)
+        self.mount_entry.set_sensitive(is_manual)
+        if is_manual:
+            self.manual_hint.set_text(
+                "Manual Mode: Partition & mount your root to /mnt (and /boot) before installing."
+            )
+        else:
+            self.manual_hint.set_text(
+                "Automatic Mode: Uses selected disk and Btrfs/ext4 layout automatically."
+            )
+
+    def _refresh_disks(self):
+        self.disk_combo.remove_all()
+        self.disks = self._run_json(["--list-disks-json"], [])
+        if not self.disks:
+            self.disk_combo.append("/dev/sda", "/dev/sda (No disks detected — enter manually via CLI)")
+            self.disk_combo.set_active(0)
+            return
+        for idx, d in enumerate(self.disks):
+            self.disk_combo.append(d["path"], f"{d['path']}  —  {d['size']}  ({d['model']})")
+            if idx == 0:
+                self.disk_combo.set_active(0)
+
+    def _open_partition_terminal(self):
+        for term in ["xfce4-terminal", "kitty", "gnome-console", "x-terminal-emulator"]:
+            found = shutil.which(term)
+            if found:
+                subprocess.Popen([found])
+                return
+        self._append_console("[WARN] No terminal emulator found in PATH.\n")
+
+    def _show_step(self, step_id: str):
+        for sid, btn in self.step_buttons.items():
+            ctx = btn.get_style_context()
+            if sid == step_id:
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("active")
+        if step_id == "summary":
+            self._update_summary()
+        self.stack.set_visible_child_name(step_id)
+
+    def _collect_args(self):
+        manual = self.radio_manual.get_active()
+        edition = self.edition_combo.get_active_id() or "hyprland"
+        kernel = self.kernel_combo.get_active_id() or "linux"
+        gpu = self.gpu_combo.get_active_id() or "amd-intel"
+        fs = self.fs_combo.get_active_id() or "btrfs"
+        swap = self.swap_combo.get_active_id() or "zram"
+        shell = self.shell_combo.get_active_id() or "fish"
+        disk = self.disk_combo.get_active_id() or ""
+        mount_root = self.mount_entry.get_text().strip() or "/mnt"
+        boot_flag = "--uefi" if self.radio_uefi.get_active() else "--bios"
+        hostname = self.host_entry.get_text().strip() or "lanarch"
+        username = self.user_entry.get_text().strip() or "lanarch"
+        password = self.pass_entry.get_text() or "lanarch"
+        tz = self.tz_combo.get_active_text().strip() or "UTC"
+        locale = self.locale_combo.get_active_text().strip() or "en_US.UTF-8"
+        keymap = self.keymap_combo.get_active_text().strip() or "us"
+
+        args = [
+            "--manual" if manual else "--auto",
+            "--edition", edition,
+            "--kernel", kernel,
+            "--gpu", gpu,
+            "--fs", fs,
+            "--swap", swap,
+            "--shell", shell,
+            "--mount", mount_root,
+            boot_flag,
+            "--hostname", hostname,
+            "--username", username,
+            "--password", password,
+            "--timezone", tz,
+            "--locale", locale,
+            "--keymap", keymap,
+            "--multilib" if self.chk_multilib.get_active() else "--no-multilib",
+            "--fstrim" if self.chk_fstrim.get_active() else "--no-fstrim",
+            "--firewall" if self.chk_firewall.get_active() else "--no-firewall",
+            "--yes",
+        ]
+        if disk:
+            args.extend(["--disk", disk])
+        if self.dry_run:
+            args.append("--dry-run")
+        return args
+
+    def _update_summary(self):
+        manual = self.radio_manual.get_active()
+        mode_txt = "Manual (Pre-mounted)" if manual else "Automatic (Guided Garuda-style)"
+        self.summary_label.set_text(
+            f"Mode          : {mode_txt}   (Dry-Run: {'YES' if self.dry_run else 'NO'})\n"
+            f"Edition       : {self.edition_combo.get_active_text()}\n"
+            f"Kernel / GPU  : {self.kernel_combo.get_active_text()}  |  {self.gpu_combo.get_active_text()}\n"
+            f"Default Shell : {self.shell_combo.get_active_text()}\n"
+            f"Filesystem    : {self.fs_combo.get_active_text()}\n"
+            f"Swap          : {self.swap_combo.get_active_text()}\n"
+            f"Disk / Mount  : {self.disk_combo.get_active_id()}  |  {self.mount_entry.get_text().strip()}\n"
+            f"Boot Firmware : {'UEFI (GPT)' if self.radio_uefi.get_active() else 'BIOS (MBR)'}\n"
+            f"Account       : {self.user_entry.get_text().strip()}@{self.host_entry.get_text().strip()}\n"
+            f"Region        : TZ={self.tz_combo.get_active_text().strip()}  Locale={self.locale_combo.get_active_text().strip()}  Keymap={self.keymap_combo.get_active_text().strip()}\n"
+            f"Tweaks        : multilib={self.chk_multilib.get_active()}, fstrim={self.chk_fstrim.get_active()}, ufw={self.chk_firewall.get_active()}"
+        )
+
+    def _append_console(self, text: str):
+        clean = ANSI_RE.sub("", text)
+        m = PROGRESS_RE.search(clean)
+        if m:
+            pct = max(0, min(100, int(m.group(1))))
+            stage = m.group(2).strip()
+            self.progress_bar.set_fraction(pct / 100.0)
+            self.progress_bar.set_text(f"{pct}% — {stage}")
+            self.status_label.set_text(stage or f"{pct}%")
+        end_iter = self.console_buf.get_end_iter()
+        self.console_buf.insert(end_iter, clean)
+        mark = self.console_buf.create_mark(None, self.console_buf.get_end_iter(), False)
+        self.console_view.scroll_to_mark(mark, 0.0, True, 0.0, 1.0)
+        return False
+
+    def _on_install_clicked(self, _btn):
+        if self.installing:
+            return
+        if self.pass_entry.get_text() != self.pass_confirm_entry.get_text():
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text="Passwords do not match. Please re-enter them in Step 5.",
+            )
+            dlg.run()
+            dlg.destroy()
+            self._show_step("account")
+            return
+
+        manual = self.radio_manual.get_active()
+        disk = self.disk_combo.get_active_id() or ""
+        if not self.dry_run:
+            msg = (
+                f"Install Lanarch onto pre-mounted `{self.mount_entry.get_text().strip()}`?"
+                if manual
+                else f"WARNING: Erase ALL data on `{disk}` and install Lanarch ({self.fs_combo.get_active_id()})?"
+            )
+            dlg = Gtk.MessageDialog(
+                transient_for=self,
+                flags=0,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.YES_NO,
+                text=msg,
+            )
+            resp = dlg.run()
+            dlg.destroy()
+            if resp != Gtk.ResponseType.YES:
+                return
+
+        args = self._collect_args()
+        cmd = [self.backend] + args
+        if not self.dry_run and os.geteuid() != 0:
+            pkexec = shutil.which("pkexec")
+            if pkexec:
+                cmd = [pkexec] + cmd
+
+        self.installing = True
+        self.install_btn.set_sensitive(False)
+        self.reboot_btn.set_sensitive(False)
+        self.progress_bar.set_fraction(0.02)
+        self.progress_bar.set_text("Starting LunarInstall...")
+        self.status_label.set_text("Installing...")
+        self._show_step("install")
+        self._append_console("\n==> Launching LunarInstall...\n")
+
+        def worker():
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    text=True,
+                )
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    GLib.idle_add(self._append_console, line)
+                code = proc.wait()
+                GLib.idle_add(self._finish_install, code)
+            except Exception as exc:
+                GLib.idle_add(self._append_console, f"[ERROR] {exc}\n")
+                GLib.idle_add(self._finish_install, 1)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_install(self, code: int):
+        self.installing = False
+        self.install_btn.set_sensitive(True)
+        if code == 0:
+            self.progress_bar.set_fraction(1.0)
+            self.progress_bar.set_text("100% — Complete")
+            self.status_label.set_text("Completed!")
+            if not self.dry_run:
+                self.reboot_btn.set_sensitive(True)
+            self._append_console("\n[OK] LunarInstall completed successfully.\n")
+        else:
+            self.status_label.set_text(f"Failed (exit {code})")
+            self._append_console(f"\n[FAILED] LunarInstall exited with code {code}.\n")
+        return False
+
+
+class LunarInstallApp(Gtk.Application):
+    def __init__(self, dry_run: bool = False):
+        super().__init__(application_id="org.lanarch.LunarInstall")
+        self.dry_run = dry_run
+
+    def do_activate(self):
+        win = LunarInstallWindow(self, initial_dry_run=self.dry_run)
+        win.show_all()
+
+
+if __name__ == "__main__":
+    dry = "--dry-run" in sys.argv[1:]
+    app = LunarInstallApp(dry_run=dry)
+    sys.exit(app.run([sys.argv[0]]))

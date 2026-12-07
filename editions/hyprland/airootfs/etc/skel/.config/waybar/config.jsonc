@@ -1,13 +1,14 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 32,
+  "height": 34,
   "modules-left": ["custom/lanarch", "hyprland/workspaces"],
   "modules-center": ["clock"],
   "modules-right": ["network", "memory", "cpu", "tray"],
   "custom/lanarch": {
-    "format": "Lanarch",
-    "tooltip": false
+    "format": "☾ Lanarch",
+    "tooltip": "Open Lunar Toolbox",
+    "on-click": "lunar-toolbox-gui"
   },
   "clock": {
     "format": "{:%a %d %b  %H:%M}"

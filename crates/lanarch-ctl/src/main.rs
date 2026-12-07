@@ -130,7 +130,7 @@ fn cmd_doctor() -> Result<(), String> {
     let os_present = Path::new("/etc/os-release").exists();
     status_line(os_present, "/etc/os-release", if os_present { "present" } else { "missing" });
 
-    for bin in ["pacman", "systemctl", "nmcli", "lsblk", "pacstrap", "mkarchiso", "lunar-toolbox"] {
+    for bin in ["pacman", "systemctl", "nmcli", "lsblk", "pacstrap", "mkarchiso", "lunar-toolbox", "lunar-install"] {
         let found = command_exists(bin);
         status_line(found, bin, if found { "installed" } else { "not found in PATH" });
     }
@@ -146,6 +146,13 @@ fn cmd_doctor() -> Result<(), String> {
         Some(DesktopEdition::Gnome) => {
             status_line(true, "Edition", "GNOME");
             for bin in ["gnome-shell", "gdm"] {
+                let found = command_exists(bin);
+                status_line(found, bin, if found { "installed" } else { "not found in PATH" });
+            }
+        }
+        Some(DesktopEdition::Xfce) => {
+            status_line(true, "Edition", "XFCE");
+            for bin in ["xfce4-session", "xfwm4", "lightdm"] {
                 let found = command_exists(bin);
                 status_line(found, bin, if found { "installed" } else { "not found in PATH" });
             }

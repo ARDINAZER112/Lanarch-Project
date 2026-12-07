@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LunarInstall
+GenericName=Lanarch System Installer
+Comment=Lunar-themed guided and manual OS installer for Lanarch Linux
+Exec=/usr/local/bin/lunar-install-gui
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;
+Keywords=install;installer;lunar;lanarch;arch;
+StartupNotify=true

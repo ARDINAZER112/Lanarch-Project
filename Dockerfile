@@ -16,4 +16,4 @@ RUN pacman -Syu --noconfirm && \
 WORKDIR /lanarch
 COPY . .
 
-CMD ["/bin/bash", "-c", "/lanarch/scripts/build-iso.sh \"${EDITION:-all}\" \"${KERNEL:-all}\" \"${GPU:-all}\""]
+CMD ["/bin/bash", "-c", "/lanarch/scripts/build-iso.sh \"${ISO_TARGET:-all}\" \"${LIVE_KERNEL:-linux}\""]

@@ -1,0 +1,42 @@
+/* Lanarch Linux — Wofi Lunar Theme */
+window {
+  margin: 0px;
+  border: 2px solid #7c6bf2;
+  border-radius: 12px;
+  background-color: #0b0e17;
+  font-family: "Noto Sans", sans-serif;
+  font-size: 14px;
+}
+
+#input {
+  margin: 10px;
+  padding: 8px 12px;
+  border: 1px solid #263253;
+  border-radius: 8px;
+  color: #eef2ff;
+  background-color: #151c30;
+}
+
+#inner-box {
+  margin: 6px 10px 10px 10px;
+  background-color: transparent;
+}
+
+#outer-box {
+  background-color: transparent;
+}
+
+#text {
+  color: #cbd5e1;
+  margin-left: 6px;
+}
+
+#entry:selected {
+  background: linear-gradient(90deg, #7c6bf2, #38bdf8);
+  border-radius: 8px;
+}
+
+#entry:selected #text {
+  color: #ffffff;
+  font-weight: bold;
+}

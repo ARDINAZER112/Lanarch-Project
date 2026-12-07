@@ -164,10 +164,10 @@ pub fn run_tui(initial_dry_run: bool) -> Result<(), String> {
 }
 
 fn run_action_in_cooked_terminal(action: &ActionSpec, dry_run: bool) -> String {
-    println!("\x1b[1;36m============================================================\x1b[0m");
-    println!("\x1b[1;35m  Lunar Toolbox\x1b[0m  ::  \x1b[1;37m{}\x1b[0m", action.title);
-    println!("  Command: \x1b[36m{}\x1b[0m", action.command_preview);
-    println!("\x1b[1;36m============================================================\x1b[0m\n");
+    println!("\x1b[38;5;141m============================================================\x1b[0m");
+    println!("\x1b[1;36m  ☾ Lunar Toolbox\x1b[0m  ::  \x1b[1;37m{}\x1b[0m", action.title);
+    println!("  Command: \x1b[33m{}\x1b[0m", action.command_preview);
+    println!("\x1b[38;5;141m============================================================\x1b[0m\n");
 
     if action.confirm && !dry_run {
         print!("Proceed with `{}`? [y/N]: ", action.title);
@@ -233,25 +233,25 @@ fn render_screen(
     out.push_str("\x1b[H\x1b[2J");
 
     // Top border
-    out.push_str(&format!("\x1b[36m╭{}╮\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m╭{}╮\x1b[0m\n", "─".repeat(inner)));
 
     // Header title
-    let title = format!("  LUNAR TOOLBOX  •  Lanarch {edition}  •  {kernel}  •  {gpu}");
+    let title = format!("  ☾ LUNAR TOOLBOX  •  Lanarch {edition}  •  {kernel}  •  {gpu}");
     out.push_str(&format!(
-        "\x1b[36m│\x1b[1;35m{:<width$}\x1b[36m│\x1b[0m\n",
+        "\x1b[38;5;141m│\x1b[1;36m{:<width$}\x1b[38;5;141m│\x1b[0m\n",
         truncate(&title, inner),
         width = inner
     ));
-    let sub = format!("  Session: {priv_badge}   |   Inspired by Garuda Toolbox");
+    let sub = format!("  Session: {priv_badge}   |   Lunar System Maintenance Suite");
     let mode_plain_len = if dry_run { 9 } else { 6 };
     let pad = inner.saturating_sub(sub.chars().count() + mode_plain_len + 2);
     out.push_str(&format!(
-        "\x1b[36m│\x1b[2m{sub}\x1b[0m{}{mode_badge}  \x1b[36m│\x1b[0m\n",
+        "\x1b[38;5;141m│\x1b[2m{sub}\x1b[0m{}{mode_badge}  \x1b[38;5;141m│\x1b[0m\n",
         " ".repeat(pad)
     ));
 
     // Category tabs divider
-    out.push_str(&format!("\x1b[36m├{}┤\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m├{}┤\x1b[0m\n", "─".repeat(inner)));
 
     let mut tabs_line = String::from(" ");
     let mut tabs_plain_len = 1usize;
@@ -259,17 +259,17 @@ fn render_screen(
         let label = format!(" [{}] {} ", idx + 1, cat.label());
         tabs_plain_len += label.chars().count() + 1;
         if idx == cat_idx {
-            tabs_line.push_str(&format!("\x1b[1;30;46m{label}\x1b[0m "));
+            tabs_line.push_str(&format!("\x1b[1;37;48;5;62m{label}\x1b[0m "));
         } else {
             tabs_line.push_str(&format!("\x1b[37m{label}\x1b[0m "));
         }
     }
     let tabs_pad = inner.saturating_sub(tabs_plain_len);
     out.push_str(&format!(
-        "\x1b[36m│\x1b[0m{tabs_line}{}\x1b[36m│\x1b[0m\n",
+        "\x1b[38;5;141m│\x1b[0m{tabs_line}{}\x1b[38;5;141m│\x1b[0m\n",
         " ".repeat(tabs_pad)
     ));
-    out.push_str(&format!("\x1b[36m├{}┤\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m├{}┤\x1b[0m\n", "─".repeat(inner)));
 
     // Action rows
     for (idx, action) in items.iter().enumerate() {
@@ -282,7 +282,7 @@ fn render_screen(
 
         if selected {
             out.push_str(&format!(
-                "\x1b[36m│\x1b[1;37;44m{left}{}{right}\x1b[0m\x1b[36m│\x1b[0m\n",
+                "\x1b[38;5;141m│\x1b[1;37;48;5;24m{left}{}{right}\x1b[0m\x1b[38;5;141m│\x1b[0m\n",
                 " ".repeat(mid_space)
             ));
         } else {
@@ -292,24 +292,24 @@ fn render_screen(
                 "\x1b[32m[USER]\x1b[0m "
             };
             out.push_str(&format!(
-                "\x1b[36m│\x1b[0m{left}{}{scope_colored}\x1b[36m│\x1b[0m\n",
+                "\x1b[38;5;141m│\x1b[0m{left}{}{scope_colored}\x1b[38;5;141m│\x1b[0m\n",
                 " ".repeat(mid_space)
             ));
         }
     }
 
     // Selected action details
-    out.push_str(&format!("\x1b[36m├{}┤\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m├{}┤\x1b[0m\n", "─".repeat(inner)));
     if let Some(sel) = items.get(act_idx) {
         let desc = format!("  {}", sel.description);
         let cmd = format!("  $ {}", sel.command_preview);
         out.push_str(&format!(
-            "\x1b[36m│\x1b[0m{:<width$}\x1b[36m│\x1b[0m\n",
+            "\x1b[38;5;141m│\x1b[0m{:<width$}\x1b[38;5;141m│\x1b[0m\n",
             truncate(&desc, inner),
             width = inner
         ));
         out.push_str(&format!(
-            "\x1b[36m│\x1b[36m{:<width$}\x1b[36m│\x1b[0m\n",
+            "\x1b[38;5;141m│\x1b[36m{:<width$}\x1b[38;5;141m│\x1b[0m\n",
             truncate(&cmd, inner),
             width = inner
         ));
@@ -318,21 +318,21 @@ fn render_screen(
     if let Some(msg) = status_msg {
         let s = format!("  Status: {msg}");
         out.push_str(&format!(
-            "\x1b[36m│\x1b[1;33m{:<width$}\x1b[36m│\x1b[0m\n",
+            "\x1b[38;5;141m│\x1b[1;33m{:<width$}\x1b[38;5;141m│\x1b[0m\n",
             truncate(&s, inner),
             width = inner
         ));
     }
 
     // Footer keybindings
-    out.push_str(&format!("\x1b[36m├{}┤\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m├{}┤\x1b[0m\n", "─".repeat(inner)));
     let help = "  ↑/↓ Select   ←/→/Tab Category   1-5 Jump   Enter Run   d Dry-Run   q Quit";
     out.push_str(&format!(
-        "\x1b[36m│\x1b[2m{:<width$}\x1b[0m\x1b[36m│\x1b[0m\n",
+        "\x1b[38;5;141m│\x1b[2m{:<width$}\x1b[0m\x1b[38;5;141m│\x1b[0m\n",
         truncate(help, inner),
         width = inner
     ));
-    out.push_str(&format!("\x1b[36m╰{}╯\x1b[0m\n", "─".repeat(inner)));
+    out.push_str(&format!("\x1b[38;5;141m╰{}╯\x1b[0m\n", "─".repeat(inner)));
 
     print!("{out}");
     let _ = io::stdout().flush();

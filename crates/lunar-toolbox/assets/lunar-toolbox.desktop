@@ -2,7 +2,7 @@
 Type=Application
 Name=Lunar Toolbox
 GenericName=System Maintenance Toolbox
-Comment=Garuda-inspired system maintenance & diagnostics utility for Lanarch Linux
+Comment=Lunar-themed system maintenance & diagnostics utility for Lanarch Linux
 Exec=/usr/local/bin/lunar-toolbox-gui
 Icon=utilities-terminal
 Terminal=false

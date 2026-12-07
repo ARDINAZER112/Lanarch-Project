@@ -1,6 +1,19 @@
 [org/gnome/desktop/interface]
 color-scheme='prefer-dark'
+gtk-theme='Adwaita-dark'
+accent-color='purple'
 show-battery-percentage=true
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/lanarch-lunar.png'
+picture-uri-dark='file:///usr/share/backgrounds/lanarch-lunar.png'
+picture-options='zoom'
+primary-color='#0b0e17'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/lanarch-lunar.png'
+picture-options='zoom'
+primary-color='#0b0e17'
 
 [org/gnome/desktop/peripherals/touchpad]
 tap-to-click=true

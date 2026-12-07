@@ -25,7 +25,7 @@ file_permissions=(
     ["/root"]="0:0:750"
     ["/usr/local/bin/lanarch-live-setup"]="0:0:755"
     ["/usr/local/bin/lanarchctl"]="0:0:755"
-    ["/usr/local/bin/lanarch-install"]="0:0:755"
+    ["/usr/local/bin/lunar-install"]="0:0:755"
     ["/usr/local/bin/lanarchd"]="0:0:755"
     ["/usr/local/bin/lunar-toolbox"]="0:0:755"
 )

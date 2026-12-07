@@ -1,0 +1,22 @@
+/* Lanarch XFCE Lunar Panel & Desktop Accent */
+.xfce4-panel {
+    background-color: #0b0e17;
+    color: #eef2ff;
+    border-bottom: 2px solid #7c6bf2;
+}
+
+.xfce4-panel button {
+    color: #cbd5e1;
+    border-radius: 6px;
+}
+
+.xfce4-panel button:hover {
+    background-color: #1a233d;
+    color: #6ee7f9;
+}
+
+.xfce4-panel button:checked {
+    background-color: rgba(124, 107, 242, 0.28);
+    color: #6ee7f9;
+    border-bottom: 2px solid #6ee7f9;
+}

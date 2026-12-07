@@ -1,29 +1,27 @@
 # Lanarch Linux
 
-**Lanarch** is an Arch Linux-based operating system distribution featuring a zero-dependency **Rust** userland (`lanarchctl`, `lanarch-install`, `lanarchd`, `lanarch-build`, and `lunar-toolbox`), **4 editions**, **2 kernel flavors**, and **2 GPU profiles** (**16 ISO targets**):
+**Lanarch** is an Arch Linux-based operating system featuring a zero-dependency **Rust** userland (`lanarchctl`, `lanarchd`, `lanarch-build`, **LunarInstall**, and **Lunar Toolbox**) and **4 compact primary ISO images**:
 
-### Matrix (`<edition> × <kernel> × <gpu>`)
-- **Editions**:
-  - `hyprland` — Wayland tiling compositor (`hyprland`, `waybar`, `wofi`, `kitty`, `sddm`) + **Lunar Toolbox GUI**
-  - `gnome` — Modern Wayland desktop (`gnome`, `gdm`, `gnome-console`, `nautilus`) + **Lunar Toolbox GUI**
-  - `server` — Minimal headless CLI/SSH server (`multi-user.target`, `openssh`, `tmux`, `nftables`, `ufw`, `docker`) + **Lunar Toolbox TUI**
-  - `server-xfce` — Minimalist non-headless server with **XFCE** + LightDM + **Lunar Toolbox GUI & TUI**
-- **Kernels** (every edition):
-  - `linux` — Standard Arch Linux kernel (`linux`)
-  - `zen` — Tuned desktop/server responsiveness (`linux-zen`)
-- **GPU Profiles** (every edition × kernel):
-  - `amd-intel` — Open-source Mesa + `vulkan-radeon` + `vulkan-intel` + `intel-media-driver`
-  - `nvidia` — **NVIDIA Single-GPU & Dual-GPU (Hybrid / Optimus)**: `nvidia-dkms` + `<kernel>-headers`, `nvidia-utils`, `nvidia-prime` (`prime-run`), `switcheroo-control`, `egl-wayland`, `nvidia_drm.modeset=1 nvidia_drm.fbdev=1`, plus `vulkan-radeon` & `vulkan-intel` for hybrid iGPU+dGPU laptops/desktops (and `nvidia-container-toolkit` on Server Headless).
+1. **User (AMD / Intel)** — `lanarch-user-amd-intel-*.iso`
+   Lightweight XFCE Live Desktop with AMD/Intel Mesa & Vulkan drivers + **LunarInstall** (lets you install **Hyprland**, **GNOME**, **XFCE**, etc., with `linux` or `linux-zen`, Automatic or Manual partitioning).
+2. **User (NVIDIA Single / Dual-GPU)** — `lanarch-user-nvidia-*.iso`
+   Lightweight XFCE Live Desktop with `nvidia-dkms`, `nvidia-prime`, `switcheroo-control`, `vulkan-radeon`, `vulkan-intel`, and `nvidia_drm.modeset=1 nvidia_drm.fbdev=1` + **LunarInstall** with full Desktop/Kernel/Automatic-or-Manual selection.
+3. **Server (Universal Headless)** — `lanarch-server-*.iso`
+   Minimal headless CLI/SSH server (`multi-user.target`, `openssh`, `tmux`, `nftables`, `ufw`, `docker`) + **LunarInstall TUI** (**Automatic** or **Manual** custom `/mnt`/shell mode, `linux`/`zen`, universal `amd-intel`/`nvidia` target choice) + **Lunar Toolbox TUI**.
+4. **Server XFCE (Universal GUI)** — `lanarch-server-xfce-*.iso`
+   Minimalist XFCE + LightDM server GUI + **LunarInstall** (GUI & TUI with **Automatic** or **Manual** mode, `linux`/`zen`, `amd-intel`/`nvidia`) + **Lunar Toolbox** (GUI & TUI).
 
 Live GUI editions use `lanarch` / `lanarch` (and `tty2` provides a root recovery shell); Server Headless boots directly to `tty1` root shell with SSH ready.
 
-## Rust Userland & Lunar Toolbox
+## Lunar Suite (Unified Lunar Theme)
 
-- **`lanarchctl`** (`info`, `doctor`, `pkg`, `svc`, `net`) — Displays edition, kernel flavor, GPU profile, hardware metrics, and diagnostics.
-- **`lanarchd`** — Systemd telemetry daemon writing `/run/lanarch/status.json`.
-- **`lanarch-install`** — Guided disk installer (`--edition`, `--kernel`, `--gpu` auto-detected from live ISO).
-- **`lanarch-build`** — Workspace compiler, overlay/kernel/GPU merger, and `mkarchiso` orchestrator.
-- **`lunar-toolbox` & `lunar-toolbox-gui`** — Garuda Toolbox-inspired maintenance app (GTK3 GUI on Desktop/Server-XFCE; pure-Rust Terminal TUI on Server Headless and any terminal).
+- **`LunarInstall`** (`lunar-install` TUI/CLI & `lunar-install-gui` GTK3 wizard, Calamares/Garuda-style workflow in **Lunar Theme**):
+  - **Storage & Snapshots**: **Btrfs** with Garuda-style subvolumes (`@`, `@home`, `@cache`, `@log`, `@tmp`, `compress=zstd`, `noatime`) + `snapper` & `grub-btrfs`, or classic **ext4**; **ZRAM** compressed swap (`zram-generator`), 4 GiB swapfile, or none.
+  - **User & Server Modes**: Choose **Automatic** (guided partitioning) or **Manual** (keep custom `/mnt` mounts or open interactive `cfdisk`/`mkfs`/`mount` shell), plus **Default Shell** (`fish`, `zsh`, `bash`), **Keymap**, `[multilib]`, `fstrim.timer`, and `ufw` firewall.
+  - **User ISOs**: Choose target Desktop (**Hyprland**, **GNOME**, **XFCE** — all Lunar-themed, or Server), Kernel (`linux` / `linux-zen`), and GPU (`AMD / Intel` / `NVIDIA Single & Dual-GPU`).
+  - **Server & Server-XFCE ISOs**: Same **Automatic** vs **Manual** workflow, Btrfs/ZRAM/Shell/Firewall tweaks, Kernel (`linux` / `linux-zen`), and GPU (`AMD / Intel` / `NVIDIA`).
+- **`Lunar Toolbox`** (`lunar-toolbox` TUI/CLI & `lunar-toolbox-gui` GTK3 app):
+  - Maintenance (*Full System Update*, *Clear Cache*, *Remove Orphans*, *Remove DB Lock*, *Refresh Keyring*, *Vacuum Journal*, *Failed Units*), System & GPU/Dual-GPU Info, Services, Network, and Installer/Telemetry tools.
 
 ## Building & Testing
 
@@ -32,30 +30,33 @@ Live GUI editions use `lanarch` / `lanarch` (and `tty2` provides a root recovery
 ```bash
 cargo test --workspace
 cargo run -p lanarch-install -- --disk /dev/nvme0n1 --edition hyprland --kernel zen --gpu nvidia --dry-run
-cargo run -p lanarch-build -- --edition all --kernel all --gpu all --dry-run
+cargo run -p lanarch-install -- --manual --mount /mnt --uefi --edition server --kernel linux --gpu amd-intel --dry-run
+cargo run -p lanarch-build -- --iso all --dry-run
 ```
 
-### 2. Build Bootable ISO(s) on Arch Linux (from inside `Lanarch/`)
+### 2. Build the 4 Bootable ISOs on Arch Linux (from inside `Lanarch/`)
 
 ```bash
-sudo ./scripts/build-iso.sh all all all                    # All 16 ISOs
-sudo ./scripts/build-iso.sh hyprland zen nvidia            # Hyprland + Zen + NVIDIA/Dual-GPU
-sudo ./scripts/build-iso.sh gnome linux amd-intel          # GNOME + Linux + AMD/Intel
-sudo ./scripts/build-iso.sh server zen nvidia              # Server Headless + Zen + NVIDIA
-sudo ./scripts/build-iso.sh server-xfce linux amd-intel    # Server XFCE + Linux + AMD/Intel
+sudo ./scripts/build-iso.sh all                  # Builds all 4 main ISOs
+sudo ./scripts/build-iso.sh user-amd-intel       # User AMD/Intel ISO
+sudo ./scripts/build-iso.sh user-nvidia          # User NVIDIA (Single/Dual-GPU) ISO
+sudo ./scripts/build-iso.sh server               # Server Headless (Universal) ISO
+sudo ./scripts/build-iso.sh server-xfce          # Server XFCE (Universal GUI) ISO
 ```
 
-*(If `cargo` is installed via `rustup`, run with `sudo env "PATH=$PATH" ./scripts/build-iso.sh ...`.)*
+*(If `cargo` is installed via `rustup`, run with `sudo env "PATH=$PATH" ./scripts/build-iso.sh all`.)*
 
 ### 3. Build via Docker (Windows)
 
 ```powershell
-.\scripts\build-docker.ps1                                          # All 16 ISOs
-.\scripts\build-docker.ps1 -Edition hyprland -Kernel zen -Gpu nvidia
+.\scripts\build-docker.ps1                       # All 4 ISOs
+.\scripts\build-docker.ps1 -Iso user-nvidia
+.\scripts\build-docker.ps1 -Iso server
 ```
 
 ### 4. Boot in QEMU
 
 ```bash
-./scripts/run-qemu.sh out/lanarch-hyprland-zen-nvidia-*.iso
+./scripts/run-qemu.sh out/lanarch-user-amd-intel-*.iso
+./scripts/run-qemu.sh out/lanarch-server-*.iso
 ```

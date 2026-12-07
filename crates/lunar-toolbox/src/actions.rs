@@ -256,11 +256,11 @@ pub const ACTIONS: &[ActionSpec] = &[
     ActionSpec {
         id: "installer-help",
         category: Category::Tools,
-        title: "Lanarch Installer Usage",
-        description: "Display guided disk installation options for lanarch-install.",
+        title: "LunarInstall Usage",
+        description: "Display guided & manual disk installation options for lunar-install.",
         needs_root: false,
         confirm: false,
-        command_preview: "lanarch-install --help",
+        command_preview: "lunar-install --help",
     },
 ];
 
@@ -320,8 +320,8 @@ fn resolve_lanarch_tool(name: &str) -> &str {
             "lanarchctl" if Path::new("/usr/local/bin/lanarchctl").exists() => {
                 "/usr/local/bin/lanarchctl"
             }
-            "lanarch-install" if Path::new("/usr/local/bin/lanarch-install").exists() => {
-                "/usr/local/bin/lanarch-install"
+            "lunar-install" if Path::new("/usr/local/bin/lunar-install").exists() => {
+                "/usr/local/bin/lunar-install"
             }
             _ => name,
         }
@@ -458,7 +458,7 @@ pub fn execute_action(action: &ActionSpec, dry_run: bool, assume_yes: bool) -> R
             }
         }
         "installer-help" => runner
-            .run(resolve_lanarch_tool("lanarch-install"), &["--help"])
+            .run(resolve_lanarch_tool("lunar-install"), &["--help"])
             .map_err(|e| e.to_string()),
         other => Err(format!("unknown action `{other}`")),
     }

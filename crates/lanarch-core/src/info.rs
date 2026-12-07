@@ -4,13 +4,114 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// Supported Lanarch system editions (Desktop & Server).
+/// Supported Lanarch target system editions (Desktop & Server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopEdition {
     Hyprland,
     Gnome,
+    Xfce,
     Server,
     ServerXfce,
+}
+
+/// Supported main Lanarch Live ISO distributions (4 compact builds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IsoFlavor {
+    UserAmdIntel,
+    UserNvidia,
+    Server,
+    ServerXfce,
+}
+
+impl IsoFlavor {
+    /// All 4 primary ISO builds in display order.
+    pub const ALL: [IsoFlavor; 4] = [
+        IsoFlavor::UserAmdIntel,
+        IsoFlavor::UserNvidia,
+        IsoFlavor::Server,
+        IsoFlavor::ServerXfce,
+    ];
+
+    /// Parses an ISO flavor identifier (case-insensitive).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "user-amd-intel" | "user-amd" | "user-intel" => Some(Self::UserAmdIntel),
+            "user-nvidia" | "user-nv" => Some(Self::UserNvidia),
+            "server" | "server-headless" | "headless" => Some(Self::Server),
+            "server-xfce" | "server-gui" => Some(Self::ServerXfce),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::UserAmdIntel => "user-amd-intel",
+            Self::UserNvidia => "user-nvidia",
+            Self::Server => "server",
+            Self::ServerXfce => "server-xfce",
+        }
+    }
+
+    pub fn label_code(self) -> &'static str {
+        match self {
+            Self::UserAmdIntel => "USR_AMD",
+            Self::UserNvidia => "USR_NVD",
+            Self::Server => "SERVER",
+            Self::ServerXfce => "SRVX",
+        }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::UserAmdIntel => "User (AMD / Intel)",
+            Self::UserNvidia => "User (NVIDIA Single / Dual-GPU)",
+            Self::Server => "Server (Universal Headless)",
+            Self::ServerXfce => "Server XFCE (Universal GUI)",
+        }
+    }
+
+    pub fn edition_dir_name(self) -> &'static str {
+        match self {
+            Self::UserAmdIntel | Self::UserNvidia => "user",
+            Self::Server => "server",
+            Self::ServerXfce => "server-xfce",
+        }
+    }
+
+    pub fn gpu_profile(self) -> GpuProfile {
+        match self {
+            Self::UserNvidia => GpuProfile::Nvidia,
+            Self::UserAmdIntel | Self::Server | Self::ServerXfce => GpuProfile::AmdIntel,
+        }
+    }
+
+    pub fn is_headless(self) -> bool {
+        matches!(self, Self::Server)
+    }
+
+    pub fn display_manager_service(self) -> Option<&'static str> {
+        if self.is_headless() {
+            None
+        } else {
+            Some("lightdm.service")
+        }
+    }
+
+    pub fn default_target(self) -> &'static str {
+        if self.is_headless() {
+            "multi-user.target"
+        } else {
+            "graphical.target"
+        }
+    }
+
+    pub fn default_install_edition(self) -> DesktopEdition {
+        match self {
+            Self::UserAmdIntel | Self::UserNvidia => DesktopEdition::Hyprland,
+            Self::Server => DesktopEdition::Server,
+            Self::ServerXfce => DesktopEdition::ServerXfce,
+        }
+    }
 }
 
 /// Supported Lanarch Linux kernel flavors.
@@ -168,10 +269,11 @@ impl KernelFlavor {
 }
 
 impl DesktopEdition {
-    /// All supported editions in display order.
-    pub const ALL: [DesktopEdition; 4] = [
+    /// All supported target editions in display order.
+    pub const ALL: [DesktopEdition; 5] = [
         DesktopEdition::Hyprland,
         DesktopEdition::Gnome,
+        DesktopEdition::Xfce,
         DesktopEdition::Server,
         DesktopEdition::ServerXfce,
     ];
@@ -181,17 +283,19 @@ impl DesktopEdition {
         match value.trim().to_ascii_lowercase().as_str() {
             "hyprland" => Some(Self::Hyprland),
             "gnome" => Some(Self::Gnome),
+            "xfce" | "xfce4" => Some(Self::Xfce),
             "server" | "server-headless" | "headless" => Some(Self::Server),
-            "server-xfce" | "server-gui" | "xfce" => Some(Self::ServerXfce),
+            "server-xfce" | "server-gui" => Some(Self::ServerXfce),
             _ => None,
         }
     }
 
-    /// Lowercase identifier used in directories, CLI flags, and ISO filenames.
+    /// Lowercase identifier used in directories, CLI flags, and metadata.
     pub fn id(self) -> &'static str {
         match self {
             Self::Hyprland => "hyprland",
             Self::Gnome => "gnome",
+            Self::Xfce => "xfce",
             Self::Server => "server",
             Self::ServerXfce => "server-xfce",
         }
@@ -202,6 +306,7 @@ impl DesktopEdition {
         match self {
             Self::Hyprland => "HYPR",
             Self::Gnome => "GNOME",
+            Self::Xfce => "XFCE",
             Self::Server => "SRV",
             Self::ServerXfce => "SRVX",
         }
@@ -212,6 +317,7 @@ impl DesktopEdition {
         match self {
             Self::Hyprland => "Hyprland",
             Self::Gnome => "GNOME",
+            Self::Xfce => "XFCE",
             Self::Server => "Server (Headless)",
             Self::ServerXfce => "Server XFCE",
         }
@@ -236,8 +342,8 @@ impl DesktopEdition {
         match self {
             Self::Hyprland => Some("sddm.service"),
             Self::Gnome => Some("gdm.service"),
+            Self::Xfce | Self::ServerXfce => Some("lightdm.service"),
             Self::Server => None,
-            Self::ServerXfce => Some("lightdm.service"),
         }
     }
 
@@ -274,6 +380,25 @@ impl DesktopEdition {
                 "nautilus",
                 "xdg-desktop-portal-gnome",
                 "gvfs",
+                "python",
+                "python-gobject",
+                "gtk3",
+                "polkit",
+            ],
+            Self::Xfce => &[
+                "xorg-server",
+                "xfwm4",
+                "xfce4-panel",
+                "xfce4-session",
+                "xfce4-settings",
+                "xfdesktop",
+                "xfce4-terminal",
+                "thunar",
+                "gvfs",
+                "polkit-gnome",
+                "network-manager-applet",
+                "lightdm",
+                "lightdm-gtk-greeter",
                 "python",
                 "python-gobject",
                 "gtk3",
@@ -342,6 +467,13 @@ pub fn read_current_gpu() -> Option<GpuProfile> {
     fs::read_to_string("/etc/lanarch-gpu")
         .ok()
         .and_then(|s| GpuProfile::parse(&s))
+}
+
+/// Reads `/etc/lanarch-iso` if present on a running Live ISO.
+pub fn read_current_iso_flavor() -> Option<IsoFlavor> {
+    fs::read_to_string("/etc/lanarch-iso")
+        .ok()
+        .and_then(|s| IsoFlavor::parse(&s))
 }
 
 /// Parsed fields from an `/etc/os-release` file.
@@ -601,8 +733,18 @@ BUILD_ID=rolling
         assert_eq!(DesktopEdition::parse("server"), Some(DesktopEdition::Server));
         assert_eq!(DesktopEdition::parse("server-headless"), Some(DesktopEdition::Server));
         assert_eq!(DesktopEdition::parse("server-xfce"), Some(DesktopEdition::ServerXfce));
-        assert_eq!(DesktopEdition::parse("xfce"), Some(DesktopEdition::ServerXfce));
+        assert_eq!(DesktopEdition::parse("xfce"), Some(DesktopEdition::Xfce));
         assert_eq!(DesktopEdition::parse("kde"), None);
+        assert_eq!(
+            DesktopEdition::Xfce.display_manager_service(),
+            Some("lightdm.service")
+        );
+        assert_eq!(IsoFlavor::ALL.len(), 4);
+        assert_eq!(IsoFlavor::parse("user-amd-intel"), Some(IsoFlavor::UserAmdIntel));
+        assert_eq!(IsoFlavor::parse("user-nvidia"), Some(IsoFlavor::UserNvidia));
+        assert_eq!(IsoFlavor::UserNvidia.gpu_profile(), GpuProfile::Nvidia);
+        assert_eq!(IsoFlavor::Server.is_headless(), true);
+        assert_eq!(IsoFlavor::ServerXfce.is_headless(), false);
         assert_eq!(
             DesktopEdition::Hyprland.display_manager_service(),
             Some("sddm.service")

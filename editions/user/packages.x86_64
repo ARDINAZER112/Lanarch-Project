@@ -1,0 +1,17 @@
+xorg-server
+xfwm4
+xfce4-panel
+xfce4-session
+xfce4-settings
+xfdesktop
+xfce4-terminal
+thunar
+gvfs
+polkit-gnome
+network-manager-applet
+lightdm
+lightdm-gtk-greeter
+python
+python-gobject
+gtk3
+polkit

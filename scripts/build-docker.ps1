@@ -1,13 +1,10 @@
 # Build Lanarch Linux bootable ISO(s) from Windows using Docker Desktop (Linux containers).
 param(
-    [ValidateSet("all", "hyprland", "gnome", "server", "server-xfce")]
-    [string]$Edition = "all",
+    [ValidateSet("all", "user", "user-amd-intel", "user-nvidia", "server", "server-xfce")]
+    [string]$Iso = "all",
 
-    [ValidateSet("all", "linux", "zen")]
-    [string]$Kernel = "all",
-
-    [ValidateSet("all", "amd-intel", "nvidia")]
-    [string]$Gpu = "all"
+    [ValidateSet("linux", "zen")]
+    [string]$Kernel = "linux"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,11 +18,10 @@ if (-not (Test-Path $OutDir)) {
 Write-Host "==> Building Arch Linux + Rust ISO builder container..." -ForegroundColor Cyan
 docker build -t lanarch-builder $RootDir
 
-Write-Host "==> Building Lanarch edition '$Edition' (kernel '$Kernel', gpu '$Gpu') inside privileged container..." -ForegroundColor Cyan
+Write-Host "==> Building Lanarch ISO target '$Iso' (live kernel '$Kernel') inside privileged container..." -ForegroundColor Cyan
 docker run --rm --privileged `
-    -e "EDITION=$Edition" `
-    -e "KERNEL=$Kernel" `
-    -e "GPU=$Gpu" `
+    -e "ISO_TARGET=$Iso" `
+    -e "LIVE_KERNEL=$Kernel" `
     -v "${OutDir}:/lanarch/out" `
     lanarch-builder
 

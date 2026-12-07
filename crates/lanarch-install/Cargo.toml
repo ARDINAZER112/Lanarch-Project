@@ -4,10 +4,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "Guided disk installer for Lanarch Linux"
+description = "LunarInstall — Guided & manual disk installer (TUI & GTK3 backend) for Lanarch Linux"
 
 [[bin]]
-name = "lanarch-install"
+name = "lunar-install"
 path = "src/main.rs"
 
 [dependencies]

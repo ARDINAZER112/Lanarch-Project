@@ -18,26 +18,26 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 
 CSS = b"""
 window, .background {
-    background-color: #0e131f;
-    color: #e2e8f0;
+    background-color: #0b0e17;
+    color: #eef2ff;
 }
 headerbar {
-    background: #141b2d;
-    border-bottom: 1px solid #23304c;
-    color: #f8fafc;
+    background: #101524;
+    border-bottom: 1px solid #242f4d;
+    color: #eef2ff;
 }
 .sidebar {
-    background-color: #121827;
-    border-right: 1px solid #23304c;
-    padding: 12px;
+    background-color: #101524;
+    border-right: 1px solid #242f4d;
+    padding: 14px;
 }
 .sidebar-title {
-    color: #22d3ee;
+    color: #6ee7f9;
     font-weight: bold;
     font-size: 16px;
 }
 .sidebar-sub {
-    color: #94a3b8;
+    color: #94a3c4;
     font-size: 11px;
 }
 .cat-btn {
@@ -49,65 +49,66 @@ headerbar {
     font-weight: 600;
 }
 .cat-btn:hover {
-    background: #1c263f;
+    background: #1a233d;
     color: #ffffff;
 }
 .cat-btn.active {
-    background: linear-gradient(90deg, #0891b2, #6d28d9);
+    background: linear-gradient(90deg, #7c6bf2, #38bdf8);
     color: #ffffff;
 }
 .action-card {
-    background-color: #161f33;
-    border: 1px solid #263554;
+    background-color: #151c30;
+    border: 1px solid #263253;
     border-radius: 10px;
     padding: 12px;
 }
 .action-title {
-    color: #f8fafc;
+    color: #eef2ff;
     font-weight: bold;
     font-size: 14px;
 }
 .action-desc {
-    color: #94a3b8;
+    color: #94a3c4;
     font-size: 12px;
 }
 .action-cmd {
     font-family: monospace;
     font-size: 11px;
-    color: #38bdf8;
-    background-color: #0b101b;
+    color: #6ee7f9;
+    background-color: #080b13;
     border-radius: 6px;
     padding: 4px 8px;
 }
 .badge-root {
-    background-color: #422006;
-    color: #fbbf24;
+    background-color: #3b2d0c;
+    color: #f5c451;
     border-radius: 6px;
     padding: 2px 7px;
     font-size: 10px;
     font-weight: bold;
 }
 .badge-user {
-    background-color: #052e16;
-    color: #4ade80;
+    background-color: #063022;
+    color: #34d399;
     border-radius: 6px;
     padding: 2px 7px;
     font-size: 10px;
     font-weight: bold;
 }
 .run-btn {
-    background: #0891b2;
+    background: #7c6bf2;
     color: #ffffff;
     border-radius: 7px;
     padding: 6px 14px;
     font-weight: bold;
 }
 .run-btn:hover {
-    background: #06b6d4;
+    background: #6ee7f9;
+    color: #0b0e17;
 }
 .console-box text {
-    background-color: #090d16;
-    color: #cbd5e1;
+    background-color: #070910;
+    color: #dbeafe;
     font-family: monospace;
     font-size: 12px;
 }
@@ -187,7 +188,7 @@ class LunarToolboxWindow(Gtk.ApplicationWindow):
     def _build_ui(self):
         header = Gtk.HeaderBar()
         header.set_show_close_button(True)
-        header.set_title("Lunar Toolbox")
+        header.set_title("☾ Lunar Toolbox")
         header.set_subtitle(
             f"{self.info.get('edition', 'Lanarch')}  •  {self.info.get('kernel_flavor', 'Linux')}  •  {self.info.get('gpu_profile', 'Auto')}  •  {self.info.get('hostname', 'lanarch')}"
         )
@@ -210,9 +211,9 @@ class LunarToolboxWindow(Gtk.ApplicationWindow):
         sidebar.set_size_request(220, -1)
         sidebar.get_style_context().add_class("sidebar")
 
-        title = Gtk.Label(label="Lunar Toolbox", xalign=0)
+        title = Gtk.Label(label="☾ Lunar Toolbox", xalign=0)
         title.get_style_context().add_class("sidebar-title")
-        sub = Gtk.Label(label="Inspired by Garuda Toolbox", xalign=0)
+        sub = Gtk.Label(label="Lunar Maintenance Suite", xalign=0)
         sub.get_style_context().add_class("sidebar-sub")
         sidebar.pack_start(title, False, False, 0)
         sidebar.pack_start(sub, False, False, 6)

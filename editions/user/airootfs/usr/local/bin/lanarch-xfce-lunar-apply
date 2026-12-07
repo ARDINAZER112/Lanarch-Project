@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Ensure XFCE applies Lunar wallpaper on any dynamically named monitor connector.
+if command -v xfconf-query >/dev/null 2>&1; then
+    for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' || true); do
+        xfconf-query -c xfce4-desktop -p "$prop" -s "/usr/share/backgrounds/lanarch-lunar.png" >/dev/null 2>&1 || true
+    done
+fi
