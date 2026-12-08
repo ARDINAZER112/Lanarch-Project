@@ -131,6 +131,7 @@ Lanarch/
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT) at your option. Built on top of Arch Linux (`archiso`).
 
+If you want to download the ISO, go to https://github.com/ARDINAZER112/Lanarch-Project/releases
 ---
 
 ## Bahasa Indonesia
@@ -236,3 +237,5 @@ cargo run -p lanarch-install -- --disk /dev/nvme0n1 --edition hyprland --kernel 
 ### Lisensi
 
 Dirilis di bawah lisensi ganda [Apache License, Version 2.0](LICENSE-APACHE) atau [MIT License](LICENSE-MIT) sesuai pilihan Anda. Dibangun di atas fondasi Arch Linux (`archiso`).
+
+kalau mau download ISOnya https://github.com/ARDINAZER112/Lanarch-Project/releases
