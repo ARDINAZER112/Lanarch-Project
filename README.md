@@ -131,7 +131,7 @@ Lanarch/
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT) at your option. Built on top of Arch Linux (`archiso`).
 
-If you want to download the ISO, go to https://github.com/ARDINAZER112/Lanarch-Project/releases
+if you want to download the ISO, go to https://github.com/ARDINAZER112/Lanarch-Project/releases
 ---
 
 ## Bahasa Indonesia
