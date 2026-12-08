@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! id -u lanarch >/dev/null 2>&1; then
+    useradd -m -G wheel,video,audio,input,storage -s /bin/bash lanarch
+    echo "lanarch:lanarch" | chpasswd
+fi
+
+if [[ -d /etc/dconf/db/local.d ]] && command -v dconf >/dev/null 2>&1; then
+    dconf update
+fi

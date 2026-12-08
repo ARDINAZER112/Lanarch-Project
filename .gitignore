@@ -4,4 +4,4 @@
 **/*.iso
 **/*.img
 archiso/airootfs/usr/local/bin/*
-!archiso/airootfs/usr/local/bin/.gitkeep
+!archiso/airootfs/usr/local/bin/lanarch-live-setup
